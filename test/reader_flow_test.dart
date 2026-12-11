@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:manhwa_toon/features/reader/reader_controller.dart';
+import 'package:gladhwa/features/reader/reader_controller.dart';
 
 void main() {
   ReaderPage net(String chapter, int index, {int count = 3}) {

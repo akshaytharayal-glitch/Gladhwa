@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:manhwa_toon/core/network/update_checker.dart';
+import 'package:gladhwa/core/network/update_checker.dart';
 
 void main() {
   test('extracts version from release name and tag', () {

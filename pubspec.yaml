@@ -1,8 +1,8 @@
-name: manhwa_toon
-description: "A premium native Flutter manga reader powered by ManhwaToon."
+name: gladhwa
+description: "Gladhwa - a stylish manhwa reader with trending, recommendations, history and bookmarks."
 publish_to: 'none'
 
-version: 1.0.8+7
+version: 2.0.0+8
 
 environment:
   sdk: ^3.8.1
@@ -51,3 +51,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/iconlogo.png
+    - assets/icon/gladhwa_logo.png

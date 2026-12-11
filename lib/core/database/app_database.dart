@@ -27,7 +27,7 @@ class AppDatabase extends _$AppDatabase {
   int get schemaVersion => 1;
 
   static QueryExecutor _openConnection() {
-    return driftDatabase(name: 'manhwa_toon');
+    return driftDatabase(name: 'gladhwa');
   }
 
   @override

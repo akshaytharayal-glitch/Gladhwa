@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/database/app_database.dart';
 import '../../core/library/library_search.dart';
@@ -20,6 +21,7 @@ import 'upcoming_screen.dart';
 enum _LibraryTab {
   all('All'),
   favorites('Favorites'),
+  bookmarks('Bookmarks'),
   history('History'),
   downloads('Downloads'),
   updates('Updates'),
@@ -269,6 +271,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           statusFilter: _statusFilter,
           collectionFilter: _collectionFilter,
         );
+      case _LibraryTab.bookmarks:
+        return _LibraryGrid(
+          filter: _LibraryFilter.bookmarks,
+          sort: _sort,
+          query: _query,
+          unreadOnly: _unreadOnly,
+          statusFilter: _statusFilter,
+          collectionFilter: _collectionFilter,
+        );
       case _LibraryTab.history:
         return const _HistoryView();
       case _LibraryTab.downloads:
@@ -332,7 +343,7 @@ class _TabBar extends StatelessWidget {
   }
 }
 
-enum _LibraryFilter { all, favorites }
+enum _LibraryFilter { all, favorites, bookmarks }
 
 class _LibraryGrid extends ConsumerWidget {
   const _LibraryGrid({
@@ -379,6 +390,13 @@ class _LibraryGrid extends ConsumerWidget {
           collectionMembers: collectionMembers,
         );
         if (list.isEmpty) {
+          if (filter == _LibraryFilter.bookmarks) {
+            return const EmptyState(
+              icon: Icons.bookmark_border_rounded,
+              title: 'No bookmarks yet',
+              message: 'Tap the bookmark icon on any series to keep it here.',
+            );
+          }
           return const EmptyState(
             icon: Icons.collections_bookmark_rounded,
             title: 'No matching titles',
@@ -426,6 +444,7 @@ class _LibraryGrid extends ConsumerWidget {
               manga: manga,
               unreadCount: showBadge ? unread : null,
               downloaded: downloaded,
+              bookmarked: item.bookmark,
               onTap: () => AppRoutes.openManga(context, manga),
               onLongPress: () => _showItemSheet(context, ref, item),
             );
@@ -445,6 +464,9 @@ class _LibraryGrid extends ConsumerWidget {
     var list = items;
     if (filter == _LibraryFilter.favorites) {
       list = list.where((i) => i.favorite).toList();
+    }
+    if (filter == _LibraryFilter.bookmarks) {
+      list = list.where((i) => i.bookmark).toList();
     }
     if (statusFilter != null) {
       list = list.where((i) => i.status == statusFilter).toList();
@@ -654,6 +676,8 @@ class _HistoryView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final history = ref.watch(historyProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return history.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => EmptyState(
@@ -666,54 +690,147 @@ class _HistoryView extends ConsumerWidget {
           return const EmptyState(
             icon: Icons.history_rounded,
             title: 'No reading history',
-            message: 'Manga you read will show up here automatically.',
+            message: 'Series you read show up here so you can pick up exactly where you left off.',
           );
         }
         return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: items.length,
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          itemCount: items.length + 1,
           itemBuilder: (context, index) {
-            final item = items[index];
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${items.length} in history',
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        await ref.read(repositoryProvider).clearHistory();
+                      },
+                      icon: const Icon(Icons.delete_sweep_rounded, size: 18),
+                      label: const Text('Clear all'),
+                    ),
+                  ],
+                ),
+              );
+            }
+            final item = items[index - 1];
             final manga = Manga(
               url: item.mangaUrl,
               title: item.mangaTitle,
               coverUrl: item.coverUrl,
             );
-            return Card(
-              child: ListTile(
-                onTap: () => AppRoutes.openReader(
-                  context,
-                  manga: manga,
-                  chapterUrl: item.chapterUrl,
-                  chapterTitle: item.chapterTitle,
-                  initialPageIndex: item.pageIndex,
+            final progress = item.totalPages > 0
+                ? ((item.pageIndex + 1) / item.totalPages).clamp(0.0, 1.0)
+                : 0.0;
+            return Dismissible(
+              key: ValueKey('history-${item.mangaUrl}'),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: 24),
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: scheme.errorContainer,
+                  borderRadius: BorderRadius.circular(22),
                 ),
-                leading: SizedBox(
-                  width: 48,
-                  height: 64,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: MangaCoverImage(manga: manga),
+                child: Icon(Icons.delete_rounded, color: scheme.onErrorContainer),
+              ),
+              onDismissed: (_) =>
+                  ref.read(repositoryProvider).removeHistory(item.mangaUrl),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: () => AppRoutes.openReader(
+                    context,
+                    manga: manga,
+                    chapterUrl: item.chapterUrl,
+                    chapterTitle: item.chapterTitle,
+                    initialPageIndex: item.pageIndex,
                   ),
-                ),
-                title: Text(item.mangaTitle,
-                    maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(
-                  '${item.chapterTitle} • ${item.pageIndex + 1}/${item.totalPages}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: IconButton(
-                  tooltip: 'Add to library',
-                  icon: const Icon(Icons.favorite_border_rounded),
-                  onPressed: () async {
-                    await ref.read(repositoryProvider).upsertLibraryItem(manga);
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Added to library')),
-                      );
-                    }
-                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 64,
+                          height: 90,
+                          child: MangaCoverImage(manga: manga, borderRadius: 14),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.mangaTitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall
+                                    ?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                item.chapterTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall
+                                    ?.copyWith(color: scheme.primary),
+                              ),
+                              const SizedBox(height: 10),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: LinearProgressIndicator(
+                                  value: progress,
+                                  minHeight: 5,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Page ${item.pageIndex + 1} of ${item.totalPages}  ·  ${timeago.format(item.readAt)}',
+                                style: theme.textTheme.labelSmall
+                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          children: [
+                            Icon(Icons.play_circle_fill_rounded,
+                                size: 34, color: scheme.primary),
+                            IconButton(
+                              tooltip: 'Add to library',
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.favorite_border_rounded),
+                              onPressed: () async {
+                                await ref
+                                    .read(repositoryProvider)
+                                    .upsertLibraryItem(manga);
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                        content: Text('Added to library')),
+                                  );
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             );

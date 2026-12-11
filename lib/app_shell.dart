@@ -26,6 +26,25 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   int _index = 0;
+  final PageController _pages = PageController();
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _select(int i) {
+    if (i == _index) return;
+    setState(() => _index = i);
+    if (_pages.hasClients) {
+      _pages.animateToPage(
+        i,
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -68,21 +87,26 @@ class _AppShellState extends ConsumerState<AppShell> {
           if (!online) const _OfflineBanner(),
           if (kDebugMode) const _ScraperBanner(),
           Expanded(
-            child: IndexedStack(
-              index: _index,
+            // Tabs slide horizontally; swiping is disabled so the carousels
+            // inside each tab keep their own horizontal gestures.
+            child: PageView(
+              controller: _pages,
+              physics: const NeverScrollableScrollPhysics(),
               children: const [
-                HomeScreen(),
-                DiscoverScreen(),
-                SearchScreen(),
-                LibraryScreen(),
+                _KeepAlive(child: HomeScreen()),
+                _KeepAlive(child: DiscoverScreen()),
+                _KeepAlive(child: SearchScreen()),
+                _KeepAlive(child: LibraryScreen()),
               ],
             ),
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: ClipRRect(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        child: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: _select,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -105,8 +129,32 @@ class _AppShellState extends ConsumerState<AppShell> {
             label: 'Library',
           ),
         ],
+        ),
       ),
     );
+  }
+}
+
+/// Keeps a tab's state (scroll position, loaded data) alive inside the
+/// sliding [PageView].
+class _KeepAlive extends StatefulWidget {
+  const _KeepAlive({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 

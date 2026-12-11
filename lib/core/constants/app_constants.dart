@@ -26,8 +26,8 @@ class AppConstants {
   static const Duration networkTimeout = Duration(seconds: 15);
 
   /// App name.
-  static const String appName = 'ManhwaToon';
+  static const String appName = 'Gladhwa';
 
   /// Organization / package identifier prefix.
-  static const String appPackage = 'com.manhwa.toon';
+  static const String appPackage = 'com.gladhwa.app';
 }

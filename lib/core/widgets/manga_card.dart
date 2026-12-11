@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/manga.dart';
+import 'animated_in.dart';
 import 'manga_cover_image.dart';
 
 /// Grid / list card for a manga used across the app.
@@ -15,6 +16,7 @@ class MangaCard extends StatelessWidget {
     this.unreadCount,
     this.downloaded = false,
     this.bookmarked = false,
+    this.rank,
   });
 
   final Manga manga;
@@ -26,117 +28,152 @@ class MangaCard extends StatelessWidget {
   final bool downloaded;
   final bool bookmarked;
 
+  /// When set, a large rank number is drawn over the cover (Top 10 style).
+  final int? rank;
+
   static const double coverAspect = 0.68; // width/height
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return GestureDetector(
+    final cover = heroTag != null
+        ? Hero(tag: heroTag!, child: MangaCoverImage(manga: manga, borderRadius: 20))
+        : MangaCoverImage(manga: manga, borderRadius: 20);
+    return PressScale(
       onTap: onTap,
       onLongPress: onLongPress,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: heroTag != null
-                      ? Hero(
-                          tag: heroTag!,
-                          child: MangaCoverImage(manga: manga),
-                        )
-                      : MangaCoverImage(manga: manga),
-                ),
-                if (manga.isAdult)
-                  Positioned(
-                    top: 6,
-                    left: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: scheme.error,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '18+',
-                        style: TextStyle(
-                          color: scheme.onError,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.16),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
                   ),
-                if ((unreadCount ?? 0) > 0)
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        unreadCount! > 99 ? '99+' : '$unreadCount',
-                        style: TextStyle(
-                          color: scheme.onPrimary,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (downloaded || bookmarked)
-                  Positioned(
-                    bottom: 6,
-                    left: 6,
-                    child: Row(
-                      children: [
-                        if (downloaded)
-                          Icon(Icons.download_done_rounded,
-                              size: 16, color: scheme.primary),
-                        if (bookmarked)
-                          const Icon(Icons.bookmark_rounded,
-                              size: 16, color: Colors.amber),
-                      ],
-                    ),
-                  ),
-                if (showRating && (manga.rating ?? 0) > 0)
-                  Positioned(
-                    bottom: 6,
-                    right: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.star_rounded, size: 12, color: Colors.amber),
-                          const SizedBox(width: 2),
-                          Text(
-                            manga.rating!.toStringAsFixed(1),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
+                ],
+              ),
+              child: Stack(
+                children: [
+                  Positioned.fill(child: cover),
+                  // Soft bottom gradient so badges stay readable on any cover.
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0.6, 1],
+                            colors: [
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.55),
+                            ],
                           ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (manga.isAdult)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: _Pill(
+                        color: scheme.error,
+                        child: Text(
+                          '18+',
+                          style: TextStyle(
+                            color: scheme.onError,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if ((unreadCount ?? 0) > 0)
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: _Pill(
+                        color: scheme.primary,
+                        child: Text(
+                          unreadCount! > 99 ? '99+' : '$unreadCount',
+                          style: TextStyle(
+                            color: scheme.onPrimary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (downloaded || bookmarked)
+                    Positioned(
+                      bottom: 8,
+                      left: 8,
+                      child: Row(
+                        children: [
+                          if (downloaded)
+                            const Icon(Icons.download_done_rounded,
+                                size: 16, color: Colors.white),
+                          if (downloaded && bookmarked) const SizedBox(width: 4),
+                          if (bookmarked)
+                            const Icon(Icons.bookmark_rounded,
+                                size: 16, color: Colors.amber),
                         ],
                       ),
                     ),
-                  ),
-              ],
+                  if (rank != null)
+                    Positioned(
+                      bottom: 2,
+                      left: 10,
+                      child: Text(
+                        '$rank',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 44,
+                          fontWeight: FontWeight.w900,
+                          height: 1,
+                          shadows: [Shadow(blurRadius: 12, color: Colors.black87)],
+                        ),
+                      ),
+                    ),
+                  if (showRating && (manga.rating ?? 0) > 0)
+                    Positioned(
+                      bottom: 8,
+                      right: 8,
+                      child: _Pill(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.star_rounded,
+                                size: 12, color: Colors.amber),
+                            const SizedBox(width: 2),
+                            Text(
+                              manga.rating!.toStringAsFixed(1),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -145,12 +182,12 @@ class MangaCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    height: 1.2,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
                   ),
                 ),
                 if (manga.latestChapterTitle != null) ...[
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Text(
                     manga.latestChapterTitle!,
                     maxLines: 1,
@@ -158,6 +195,7 @@ class MangaCard extends StatelessWidget {
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.primary,
                       fontSize: 11,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
@@ -166,6 +204,25 @@ class MangaCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.color, required this.child});
+
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: child,
     );
   }
 }

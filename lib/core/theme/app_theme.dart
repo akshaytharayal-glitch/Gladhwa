@@ -10,6 +10,7 @@ class AccentColor {
 }
 
 const List<AccentColor> accentColors = [
+  AccentColor('Gladhwa', Color(0xFF8E44E0)),
   AccentColor('Indigo', Color(0xFF5C6BC0)),
   AccentColor('Violet', Color(0xFF7C4DFF)),
   AccentColor('Rose', Color(0xFFEC407A)),
@@ -41,7 +42,7 @@ enum ColorTheme {
   }
 
   Color get seed => switch (this) {
-        ColorTheme.defaultTheme => const Color(0xFF5C6BC0),
+        ColorTheme.defaultTheme => const Color(0xFF8E44E0),
         ColorTheme.nord => const Color(0xFF88C0D0),
         ColorTheme.catppuccin => const Color(0xFFCBA6F7),
         ColorTheme.tokyoNight => const Color(0xFF7AA2F7),
@@ -143,19 +144,33 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         titleTextStyle: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
           color: scheme.onSurface,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: scheme.surface,
+        height: 70,
+        elevation: 0,
+        backgroundColor: scheme.surfaceContainer,
+        surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.primaryContainer,
+        indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        labelTextStyle: WidgetStatePropertyAll(
+          TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: scheme.onSurface),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          textStyle: const TextStyle(fontWeight: FontWeight.w800),
+        ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         color: scheme.surfaceContainerLow,
       ),
       chipTheme: base.chipTheme.copyWith(
@@ -169,7 +184,7 @@ class AppTheme {
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: scheme.surfaceContainerLow,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant.withValues(alpha: 0.5)),

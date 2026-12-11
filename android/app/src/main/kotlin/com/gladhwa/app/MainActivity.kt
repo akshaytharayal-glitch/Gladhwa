@@ -1,4 +1,4 @@
-package com.manhwa.toon.manhwa_toon
+package com.gladhwa.app
 
 import io.flutter.embedding.android.FlutterActivity
 

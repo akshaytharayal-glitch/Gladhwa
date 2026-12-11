@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:manhwa_toon/core/library/chapter_duplicates.dart';
-import 'package:manhwa_toon/models/chapter.dart';
+import 'package:gladhwa/core/library/chapter_duplicates.dart';
+import 'package:gladhwa/models/chapter.dart';
 
 void main() {
   const chapters = [

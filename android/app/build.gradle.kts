@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.manhwa.toon.manhwa_toon"
+    namespace = "com.gladhwa.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "28.2.13676358"
 
@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.manhwa.toon.manhwa_toon"
+        applicationId = "com.gladhwa.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

@@ -25,14 +25,14 @@ class UpdateChecker {
             Dio(BaseOptions(
               connectTimeout: const Duration(seconds: 10),
               receiveTimeout: const Duration(seconds: 15),
-              headers: const {'User-Agent': 'ManhwaToonApp/1.0'},
+              headers: const {'User-Agent': 'GladhwaApp/2.0'},
             ));
 
-  static const String repo = 'Anit0/manhwatoon-app';
+  static const String repo = 'akshaytharayal-glitch/Gladhwa';
 
   /// Where the "Download" button sends users to see the update.
   static const String releaseUrl =
-      'https://github.com/$repo/releases/tag/manhwatoon-app';
+      'https://github.com/$repo/releases/latest';
 
   final Dio _dio;
 

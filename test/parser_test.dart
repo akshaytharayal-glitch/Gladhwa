@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:manhwa_toon/core/network/madara_parser.dart';
-import 'package:manhwa_toon/models/manga.dart';
+import 'package:gladhwa/core/network/madara_parser.dart';
+import 'package:gladhwa/models/manga.dart';
 
 void main() {
   String fixture(String name) => File('test/fixtures/$name').readAsStringSync();

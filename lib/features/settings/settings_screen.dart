@@ -248,12 +248,12 @@ class SettingsScreen extends ConsumerWidget {
           _Header('About'),
           const ListTile(
             leading: Icon(Icons.info_outline_rounded),
-            title: Text('ManhwaToon'),
-            subtitle: Text('v1.0.7+1 • A premium manga reader'),
+            title: Text('Gladhwa'),
+            subtitle: Text('v2.0.0 • Your manhwa, beautifully read'),
           ),
           ListTile(
             leading: const Icon(Icons.copyright_rounded),
-            title: const Text('© ManhwaToon'),
+            title: const Text('© Gladhwa'),
             subtitle: const Text('Manga content is provided by manhwatoon.me'),
           ),
           ListTile(
@@ -310,7 +310,7 @@ class SettingsScreen extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'A newer version of ManhwaToon is available. '
+                'A newer version of Gladhwa is available. '
                 'Download it from the release page.',
               ),
               if (update.notes != null && update.notes!.isNotEmpty) ...[
@@ -487,7 +487,7 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<Directory> _backupDir() async {
     final docs = await getApplicationDocumentsDirectory();
-    final dir = Directory(p.join(docs.path, 'manhwa_toon_backups'));
+    final dir = Directory(p.join(docs.path, 'gladhwa_backups'));
     await dir.create(recursive: true);
     return dir;
   }
@@ -507,7 +507,7 @@ class SettingsScreen extends ConsumerWidget {
           '${now.day.toString().padLeft(2, '0')}_'
           '${now.hour.toString().padLeft(2, '0')}'
           '${now.minute.toString().padLeft(2, '0')}';
-      final file = File(p.join(dir.path, 'manhwatoon_library_$stamp.json'));
+      final file = File(p.join(dir.path, 'gladhwa_library_$stamp.json'));
       await file.writeAsString(json, flush: true);
       if (!context.mounted) return;
       messenger.showSnackBar(
@@ -661,6 +661,7 @@ class _Header extends StatelessWidget {
 
 const _homeSectionOptions = [
   (id: 'continueReading', label: 'Continue Reading'),
+  (id: 'recommended', label: 'Recommended for You'),
   (id: 'trending', label: 'Trending Today'),
   (id: 'hiddenGems', label: 'Hidden Gems'),
   (id: 'popular', label: 'Most Popular'),

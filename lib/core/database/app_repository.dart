@@ -237,6 +237,12 @@ class AppRepository {
 
   Future<void> clearHistory() => _db.delete(_db.readingHistory).go();
 
+  Future<void> removeHistory(String mangaUrl) async {
+    await (_db.delete(_db.readingHistory)
+          ..where((t) => t.mangaUrl.equals(mangaUrl)))
+        .go();
+  }
+
   // ---------------------------------------------------------------------
   // Downloads
   // ---------------------------------------------------------------------
@@ -419,7 +425,7 @@ class AppRepository {
     String? iso(DateTime? d) => d?.toIso8601String();
 
     return jsonEncode({
-      'app': 'ManhwaToon',
+      'app': 'Gladhwa',
       'format': 1,
       'exportedAt': DateTime.now().toIso8601String(),
       'library': [

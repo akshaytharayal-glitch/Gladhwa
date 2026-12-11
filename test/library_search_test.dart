@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:manhwa_toon/core/database/app_database.dart';
-import 'package:manhwa_toon/core/library/library_search.dart';
+import 'package:gladhwa/core/database/app_database.dart';
+import 'package:gladhwa/core/library/library_search.dart';
 
 LibraryItem item({
   String title = 'Solo Leveling',

@@ -184,12 +184,14 @@ class SectionHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.icon,
+    this.subtitle,
     this.trailing,
     this.onSeeAll,
   });
 
   final String title;
   final IconData? icon;
+  final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onSeeAll;
 
@@ -198,17 +200,39 @@ class SectionHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+      padding: const EdgeInsets.fromLTRB(20, 32, 20, 16),
       child: Row(
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 20, color: scheme.primary),
-            const SizedBox(width: 8),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, size: 20, color: scheme.onPrimaryContainer),
+            ),
+            const SizedBox(width: 12),
           ],
           Expanded(
-            child: Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+              ],
             ),
           ),
           if (trailing != null)

@@ -10,9 +10,10 @@ class AppSettings {
   const AppSettings({
     this.themeMode = AppThemeMode.system,
     this.accentIndex = 0,
-    this.dynamicColor = true,
+    this.dynamicColor = false,
     this.homeSections = const [
       'continueReading',
+      'recommended',
       'trending',
       'hiddenGems',
       'popular',
@@ -145,6 +146,7 @@ class AppSettings {
         prefs.getStringList(_homeSectionsKey) ??
         const [
           'continueReading',
+          'recommended',
           'trending',
           'hiddenGems',
           'popular',
@@ -152,12 +154,12 @@ class AppSettings {
           'latest',
         ];
     if (homeSections.isEmpty) {
-      homeSections = const ['continueReading', 'trending', 'hiddenGems', 'popular', 'dailySuggestions', 'latest'];
+      homeSections = const ['continueReading', 'recommended', 'trending', 'hiddenGems', 'popular', 'dailySuggestions', 'latest'];
     }
     return AppSettings(
       themeMode: AppThemeMode.fromValue(prefs.getString(StorageKeys.themeMode)),
       accentIndex: prefs.getInt(StorageKeys.accentColor) ?? 0,
-      dynamicColor: prefs.getBool(StorageKeys.dynamicColor) ?? true,
+      dynamicColor: prefs.getBool(StorageKeys.dynamicColor) ?? false,
       homeSections: homeSections,
       readerMode: prefs.getString(StorageKeys.readerMode) ?? 'webtoon',
       readerBrightness: prefs.getDouble(StorageKeys.readerBrightness) ?? 1.0,

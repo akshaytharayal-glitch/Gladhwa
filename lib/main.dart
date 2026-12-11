@@ -22,13 +22,13 @@ Future<void> main() async {
       overrides: [
         if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
       ],
-      child: const ManhwaToonApp(),
+      child: const GladhwaApp(),
     ),
   );
 }
 
-class ManhwaToonApp extends ConsumerWidget {
-  const ManhwaToonApp({super.key});
+class GladhwaApp extends ConsumerWidget {
+  const GladhwaApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

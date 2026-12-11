@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:manhwa_toon/core/sources/madara_source.dart';
-import 'package:manhwa_toon/core/sources/source_registry.dart';
+import 'package:gladhwa/core/sources/madara_source.dart';
+import 'package:gladhwa/core/sources/source_registry.dart';
 
 void main() {
   test('registry exposes all bundled sources', () {
