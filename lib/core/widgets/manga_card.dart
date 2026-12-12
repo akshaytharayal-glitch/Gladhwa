@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/manga.dart';
 import 'animated_in.dart';
 import 'manga_cover_image.dart';
+import 'quick_actions.dart';
 
 /// Grid / list card for a manga used across the app.
 class MangaCard extends StatelessWidget {
@@ -42,7 +43,7 @@ class MangaCard extends StatelessWidget {
         : MangaCoverImage(manga: manga, borderRadius: 20);
     return PressScale(
       onTap: onTap,
-      onLongPress: onLongPress,
+      onLongPress: onLongPress ?? () => showMangaQuickActions(context, manga),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

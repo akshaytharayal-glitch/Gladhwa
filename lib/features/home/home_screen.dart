@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/anilist/anilist_api.dart';
 import '../../core/providers/settings_provider.dart';
+import '../../core/reminders/reminder_provider.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/widgets/animated_in.dart';
 import '../../core/widgets/loaders.dart';
@@ -11,6 +13,9 @@ import '../../core/widgets/manga_card.dart';
 import '../../core/widgets/manga_cover_image.dart';
 import '../../models/manga.dart';
 import '../browse/browse_screen.dart';
+import '../charts/ani_actions.dart';
+import '../charts/ani_widgets.dart';
+import '../charts/charts_providers.dart';
 import '../settings/settings_screen.dart';
 import 'home_data_provider.dart';
 import 'recommendations_provider.dart';
@@ -30,6 +35,10 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   Future<void> _refresh() async {
+    final country = ref.read(chartCountryProvider);
+    for (final k in ChartKind.values) {
+      ref.invalidate(chartProvider(ChartQuery(k, country)));
+    }
     unawaited(ref.read(recommendationsProvider.notifier).refresh());
     await ref.read(homeDataProvider.notifier).refresh();
   }
@@ -38,6 +47,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final home = ref.watch(homeDataProvider);
     final sections = ref.watch(settingsProvider).homeSections;
+    final country = ref.watch(chartCountryProvider);
+    final aniTrending =
+        ref.watch(chartProvider(ChartQuery(ChartKind.trending, country)));
+    final aniHasData = (aniTrending.valueOrNull ?? const []).isNotEmpty;
 
     return Scaffold(
       body: RefreshIndicator(
@@ -71,6 +84,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
               actions: [
                 IconButton.filledTonal(
+                  tooltip: 'Search',
+                  icon: const Icon(Icons.search_rounded),
+                  onPressed: () =>
+                      ref.read(shellIndexProvider.notifier).state = 3,
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
                   tooltip: 'Settings',
                   icon: const Icon(Icons.settings_rounded),
                   onPressed: () {
@@ -95,38 +115,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ),
-              error: (e, _) => SliverFillRemaining(
-                child: EmptyState(
-                  icon: Icons.cloud_off_rounded,
-                  title: 'Could not load home',
-                  message: '$e',
-                  actionLabel: 'Retry',
-                  onAction: _refresh,
-                ),
-              ),
+              error: (e, _) => aniHasData
+                  ? SliverToBoxAdapter(child: _aniOnly(context, sections))
+                  : SliverFillRemaining(
+                      child: EmptyState(
+                        icon: Icons.cloud_off_rounded,
+                        title: 'Could not load home',
+                        message: '$e',
+                        actionLabel: 'Retry',
+                        onAction: _refresh,
+                      ),
+                    ),
               data: (data) {
                 final children = <Widget>[];
                 final heroSource = data.trending.isNotEmpty
                     ? data.trending
                     : (data.popular.isNotEmpty ? data.popular : data.latest);
-                if (heroSource.isNotEmpty) {
-                  children.add(_HeroCarousel(items: heroSource.take(6).toList()));
-                }
+                children.add(_HeroSection(fallback: heroSource.take(6).toList()));
+                children.add(const _QuickLinks());
                 if (sections.contains('continueReading')) {
                   children.add(const _ContinueReadingSection());
                 }
+                children.addAll(_aniSections(sections));
                 if (sections.contains('recommended')) {
                   children.add(const _RecommendedSection());
-                }
-                if (sections.contains('trending') && data.trending.isNotEmpty) {
-                  children.add(_MangaRowSection(
-                    title: 'Trending Today',
-                    subtitle: 'What everyone is reading right now',
-                    icon: Icons.local_fire_department_rounded,
-                    mangaList: data.trending.take(10).toList(),
-                    ranked: true,
-                    onSeeAll: () => _openBrowse(context, SortOrder.trending),
-                  ));
                 }
                 if (sections.contains('hiddenGems') && data.hiddenGems.isNotEmpty) {
                   children.add(_MangaRowSection(
@@ -139,7 +151,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 }
                 if (sections.contains('popular') && data.popular.isNotEmpty) {
                   children.add(_MangaRowSection(
-                    title: 'Most Popular',
+                    title: 'Read Right Now',
+                    subtitle: 'Popular on your active source',
                     icon: Icons.trending_up_rounded,
                     mangaList: data.popular,
                     onSeeAll: () => _openBrowse(context, SortOrder.views),
@@ -160,7 +173,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     onSeeAll: () => _openBrowse(context, SortOrder.latest),
                   ));
                 }
-                if (heroSource.isEmpty && children.length <= 2) {
+                if (heroSource.isEmpty && data.latest.isEmpty && !aniHasData) {
                   return SliverFillRemaining(
                     child: EmptyState(
                       icon: Icons.cloud_off_rounded,
@@ -176,7 +189,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   sliver: SliverList.builder(
                     itemCount: children.length,
                     itemBuilder: (context, i) => FadeSlideIn(
-                      delay: Duration(milliseconds: 70 * i),
+                      delay: Duration(milliseconds: 70 * (i < 8 ? i : 8)),
                       child: children[i],
                     ),
                   ),
@@ -189,11 +202,48 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  /// Sections that come from AniList (posters + community scores).
+  List<Widget> _aniSections(List<String> sections) {
+    return [
+      if (sections.contains('trending'))
+        const _AniRowSection(
+          kind: ChartKind.trending,
+          title: 'Top 10 Today',
+          subtitle: 'What everyone is reading right now',
+          icon: Icons.local_fire_department_rounded,
+          ranked: true,
+          limit: 10,
+        ),
+      if (sections.contains('anticipated')) const _AnticipatedSection(),
+      if (sections.contains('topRated'))
+        const _AniRowSection(
+          kind: ChartKind.topRated,
+          title: 'Top Rated',
+          subtitle: 'Highest community scores',
+          icon: Icons.star_rounded,
+          limit: 12,
+        ),
+    ];
+  }
+
+  Widget _aniOnly(BuildContext context, List<String> sections) {
+    return Column(children: [
+      const _HeroSection(fallback: []),
+      const _QuickLinks(),
+      ..._aniSections(sections),
+    ]);
+  }
+
   void _openBrowse(BuildContext context, SortOrder order) {
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => BrowseScreen(initialSort: order)),
     );
   }
+}
+
+void _openChart(WidgetRef ref, ChartKind kind) {
+  ref.read(chartsTabProvider.notifier).state = kind.index;
+  ref.read(shellIndexProvider.notifier).state = 1;
 }
 
 // ---------------------------------------------------------------------------
@@ -207,15 +257,78 @@ class _HeroSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return const Padding(
       padding: EdgeInsets.symmetric(horizontal: 20),
-      child: SkeletonBox(width: double.infinity, height: 380, borderRadius: 30),
+      child: SkeletonBox(width: double.infinity, height: 440, borderRadius: 32),
     );
+  }
+}
+
+class _HeroItem {
+  const _HeroItem({
+    required this.title,
+    required this.image,
+    required this.onTap,
+    this.score,
+    this.tags = const [],
+    this.blurb,
+    this.onLongPress,
+  });
+
+  final String title;
+  final Widget image;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final double? score;
+  final List<String> tags;
+  final String? blurb;
+}
+
+class _HeroSection extends ConsumerWidget {
+  const _HeroSection({required this.fallback});
+
+  final List<Manga> fallback;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final country = ref.watch(chartCountryProvider);
+    final ani = ref
+        .watch(chartProvider(ChartQuery(ChartKind.trending, country)))
+        .valueOrNull;
+    final List<_HeroItem> items;
+    if (ani != null && ani.length >= 3) {
+      items = [
+        for (final m in ani.take(6))
+          _HeroItem(
+            title: m.title,
+            image: AniPoster(media: m, borderRadius: 0),
+            score: m.score10,
+            tags: m.genres.take(3).toList(),
+            blurb: m.description,
+            onTap: () => showAniDetail(context, m),
+            onLongPress: () => showAniQuickActions(context, ref, m),
+          ),
+      ];
+    } else {
+      items = [
+        for (final m in fallback)
+          _HeroItem(
+            title: m.title,
+            image: MangaCoverImage(manga: m, borderRadius: 0),
+            score: (m.rating ?? 0) > 0 ? m.rating : null,
+            tags: m.genres.take(3).toList(),
+            blurb: m.summary,
+            onTap: () => AppRoutes.openManga(context, m),
+          ),
+      ];
+    }
+    if (items.isEmpty) return const SizedBox.shrink();
+    return _HeroCarousel(items: items);
   }
 }
 
 class _HeroCarousel extends StatefulWidget {
   const _HeroCarousel({required this.items});
 
-  final List<Manga> items;
+  final List<_HeroItem> items;
 
   @override
   State<_HeroCarousel> createState() => _HeroCarouselState();
@@ -226,21 +339,23 @@ class _HeroCarouselState extends State<_HeroCarousel> {
   Timer? _timer;
   double _page = 0;
   int _index = 0;
+  bool _touching = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = PageController(viewportFraction: 0.86);
+    _controller = PageController(viewportFraction: 0.84);
     _controller.addListener(() {
       final p = _controller.page ?? 0;
       if (p != _page && mounted) setState(() => _page = p);
     });
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted || !_controller.hasClients || widget.items.length < 2) return;
+    _timer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (!mounted || _touching || !_controller.hasClients) return;
+      if (widget.items.length < 2) return;
       final next = (_index + 1) % widget.items.length;
       _controller.animateToPage(
         next,
-        duration: const Duration(milliseconds: 650),
+        duration: const Duration(milliseconds: 700),
         curve: Curves.easeInOutCubic,
       );
     });
@@ -259,22 +374,31 @@ class _HeroCarouselState extends State<_HeroCarousel> {
     return Column(
       children: [
         SizedBox(
-          height: 392,
-          child: PageView.builder(
-            controller: _controller,
-            itemCount: widget.items.length,
-            onPageChanged: (i) => _index = i,
-            itemBuilder: (context, i) {
-              final delta = (_page - i).abs().clamp(0.0, 1.0);
-              final scale = 1 - 0.07 * delta;
-              return Transform.scale(
-                scale: scale,
-                child: Opacity(
-                  opacity: 1 - 0.35 * delta,
-                  child: _HeroSlide(manga: widget.items[i]),
-                ),
-              );
-            },
+          height: 468,
+          child: Listener(
+            onPointerDown: (_) => _touching = true,
+            onPointerUp: (_) => _touching = false,
+            onPointerCancel: (_) => _touching = false,
+            child: PageView.builder(
+              controller: _controller,
+              itemCount: widget.items.length,
+              onPageChanged: (i) => _index = i,
+              itemBuilder: (context, i) {
+                final signed = _page - i;
+                final delta = signed.abs().clamp(0.0, 1.0);
+                return Transform.scale(
+                  scale: 1 - 0.08 * delta,
+                  child: Opacity(
+                    opacity: 1 - 0.4 * delta,
+                    child: _HeroSlide(
+                      item: widget.items[i],
+                      parallax: signed,
+                      position: '${i + 1}/${widget.items.length}',
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         ),
         const SizedBox(height: 14),
@@ -287,7 +411,7 @@ class _HeroCarouselState extends State<_HeroCarousel> {
                 curve: Curves.easeOut,
                 margin: const EdgeInsets.symmetric(horizontal: 3),
                 height: 6,
-                width: (_page.round() == i) ? 22 : 6,
+                width: (_page.round() == i) ? 24 : 6,
                 decoration: BoxDecoration(
                   color: (_page.round() == i)
                       ? scheme.primary
@@ -303,9 +427,15 @@ class _HeroCarouselState extends State<_HeroCarousel> {
 }
 
 class _HeroSlide extends StatelessWidget {
-  const _HeroSlide({required this.manga});
+  const _HeroSlide({
+    required this.item,
+    required this.parallax,
+    required this.position,
+  });
 
-  final Manga manga;
+  final _HeroItem item;
+  final double parallax;
+  final String position;
 
   @override
   Widget build(BuildContext context) {
@@ -313,32 +443,52 @@ class _HeroSlide extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       child: PressScale(
-        onTap: () => AppRoutes.openManga(context, manga),
+        onTap: item.onTap,
+        onLongPress: item.onLongPress,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(30),
+            borderRadius: BorderRadius.circular(32),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 22,
-                offset: const Offset(0, 10),
+                color: Colors.black.withValues(alpha: 0.3),
+                blurRadius: 26,
+                offset: const Offset(0, 12),
               ),
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(30),
+            borderRadius: BorderRadius.circular(32),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                MangaCoverImage(manga: manga, borderRadius: 0),
+                // Poster slides slightly against the swipe (parallax).
+                Transform.translate(
+                  offset: Offset(parallax * -36, 0),
+                  child: Transform.scale(scale: 1.18, child: item.image),
+                ),
                 const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: [0.35, 1],
-                      colors: [Colors.transparent, Color(0xEE000000)],
+                      stops: [0.3, 1],
+                      colors: [Colors.transparent, Color(0xF2000000)],
                     ),
+                  ),
+                ),
+                Positioned(
+                  top: 16,
+                  left: 16,
+                  right: 16,
+                  child: Row(
+                    children: [
+                      const _GlassChip(
+                        icon: Icons.local_fire_department_rounded,
+                        label: 'Trending',
+                      ),
+                      const Spacer(),
+                      _GlassChip(icon: Icons.layers_rounded, label: position),
+                    ],
                   ),
                 ),
                 Positioned(
@@ -351,46 +501,48 @@ class _HeroSlide extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          const _GlassChip(
-                            icon: Icons.local_fire_department_rounded,
-                            label: 'Trending',
-                          ),
-                          if ((manga.rating ?? 0) > 0) ...[
-                            const SizedBox(width: 8),
+                          if (item.score != null) ...[
                             _GlassChip(
                               icon: Icons.star_rounded,
-                              label: manga.rating!.toStringAsFixed(1),
+                              label: item.score!.toStringAsFixed(1),
                             ),
+                            const SizedBox(width: 8),
+                          ],
+                          for (final t in item.tags.take(2)) ...[
+                            _GlassChip(icon: Icons.sell_rounded, label: t),
+                            const SizedBox(width: 8),
                           ],
                         ],
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        manga.title,
+                        item.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.headlineSmall?.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.w900,
                           height: 1.1,
-                          letterSpacing: -0.3,
+                          letterSpacing: -0.4,
                         ),
                       ),
-                      if (manga.latestChapterTitle != null) ...[
-                        const SizedBox(height: 6),
+                      if (item.blurb != null && item.blurb!.isNotEmpty) ...[
+                        const SizedBox(height: 8),
                         Text(
-                          manga.latestChapterTitle!,
-                          maxLines: 1,
+                          item.blurb!,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium
-                              ?.copyWith(color: Colors.white70),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: Colors.white70,
+                            height: 1.35,
+                          ),
                         ),
                       ],
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 16),
                       FilledButton.icon(
-                        onPressed: () => AppRoutes.openManga(context, manga),
+                        onPressed: item.onTap,
                         icon: const Icon(Icons.auto_stories_rounded, size: 18),
-                        label: const Text('Read now'),
+                        label: const Text('Explore'),
                       ),
                     ],
                   ),
@@ -433,6 +585,326 @@ class _GlassChip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Quick links
+// ---------------------------------------------------------------------------
+
+class _QuickLinks extends ConsumerWidget {
+  const _QuickLinks();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final tiles = <({IconData icon, String label, VoidCallback onTap, Color color})>[
+      (
+        icon: Icons.local_fire_department_rounded,
+        label: 'Trending',
+        color: const Color(0xFFFF7043),
+        onTap: () => _openChart(ref, ChartKind.trending),
+      ),
+      (
+        icon: Icons.trending_up_rounded,
+        label: 'Popular',
+        color: const Color(0xFF8E44E0),
+        onTap: () => _openChart(ref, ChartKind.popular),
+      ),
+      (
+        icon: Icons.star_rounded,
+        label: 'Top rated',
+        color: const Color(0xFFFFB300),
+        onTap: () => _openChart(ref, ChartKind.topRated),
+      ),
+      (
+        icon: Icons.rocket_launch_rounded,
+        label: 'Upcoming',
+        color: const Color(0xFF26A69A),
+        onTap: () => _openChart(ref, ChartKind.upcoming),
+      ),
+      (
+        icon: Icons.category_rounded,
+        label: 'Genres',
+        color: const Color(0xFF42A5F5),
+        onTap: () => ref.read(shellIndexProvider.notifier).state = 2,
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: SizedBox(
+        height: 96,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          itemCount: tiles.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 14),
+          itemBuilder: (context, i) {
+            final t = tiles[i];
+            return PressScale(
+              onTap: t.onTap,
+              child: Container(
+                width: 88,
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [t.color, t.color.withValues(alpha: 0.65)],
+                        ),
+                      ),
+                      child: Icon(t.icon, color: Colors.white, size: 24),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      t.label,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AniList rows (big posters + community scores)
+// ---------------------------------------------------------------------------
+
+class _AniRowSection extends ConsumerWidget {
+  const _AniRowSection({
+    required this.kind,
+    required this.title,
+    required this.icon,
+    this.subtitle,
+    this.ranked = false,
+    this.limit = 12,
+  });
+
+  final ChartKind kind;
+  final String title;
+  final String? subtitle;
+  final IconData icon;
+  final bool ranked;
+  final int limit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final country = ref.watch(chartCountryProvider);
+    final data = ref.watch(chartProvider(ChartQuery(kind, country)));
+    return data.when(
+      loading: () => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(title: title, subtitle: subtitle, icon: icon),
+          const MangaRowSkeleton(itemCount: 4),
+        ],
+      ),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (list) {
+        if (list.isEmpty) return const SizedBox.shrink();
+        final shown = list.take(limit).toList();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionHeader(
+              title: title,
+              subtitle: subtitle,
+              icon: icon,
+              onSeeAll: () => _openChart(ref, kind),
+            ),
+            SizedBox(
+              height: ranked ? 318 : 292,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: shown.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 18),
+                itemBuilder: (context, i) => AniPosterTile(
+                  media: shown[i],
+                  rank: ranked ? i + 1 : null,
+                  width: ranked ? 176 : 152,
+                  onTap: () => showAniDetail(context, shown[i]),
+                  onLongPress: () => showAniQuickActions(context, ref, shown[i]),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _AnticipatedSection extends ConsumerWidget {
+  const _AnticipatedSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final country = ref.watch(chartCountryProvider);
+    final data =
+        ref.watch(chartProvider(ChartQuery(ChartKind.upcoming, country)));
+    return data.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (list) {
+        if (list.isEmpty) return const SizedBox.shrink();
+        final shown = list.take(10).toList();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionHeader(
+              title: 'Most Anticipated',
+              subtitle: 'Upcoming series most likely to hit',
+              icon: Icons.rocket_launch_rounded,
+              onSeeAll: () => _openChart(ref, ChartKind.upcoming),
+            ),
+            SizedBox(
+              height: 196,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                itemCount: shown.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 16),
+                itemBuilder: (context, i) => _UpcomingCard(media: shown[i]),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _UpcomingCard extends ConsumerWidget {
+  const _UpcomingCard({required this.media});
+
+  final AniMedia media;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tint = parseHexColor(media.coverColor) ?? scheme.primary;
+    final reminded = ref.watch(remindersProvider).hasUpcoming(media.id);
+    return SizedBox(
+      width: 326,
+      child: PressScale(
+        onTap: () => showAniDetail(context, media),
+        onLongPress: () => showAniQuickActions(context, ref, media),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(
+                    tint.withValues(alpha: 0.3), scheme.surfaceContainerLow),
+                scheme.surfaceContainerLow,
+              ],
+            ),
+            border: Border.all(color: tint.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              AniPoster(media: media, borderRadius: 20, width: 108, height: double.infinity),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      media.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(Icons.event_rounded, size: 14, color: scheme.primary),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            media.releaseLabel ?? 'Date TBA',
+                            style: theme.textTheme.labelMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        const Icon(Icons.local_fire_department_rounded,
+                            size: 14, color: Color(0xFFFF7043)),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${formatCount(media.popularity)} waiting',
+                          style: theme.textTheme.labelMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                    const Spacer(),
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final on = await ref
+                            .read(remindersProvider.notifier)
+                            .toggleUpcoming(media);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context)
+                            ..hideCurrentSnackBar()
+                            ..showSnackBar(SnackBar(
+                              content: Text(on
+                                  ? 'We will notify you when "${media.title}" releases'
+                                  : 'Reminder removed'),
+                            ));
+                        }
+                      },
+                      icon: Icon(
+                        reminded
+                            ? Icons.notifications_active_rounded
+                            : Icons.notifications_none_rounded,
+                        size: 18,
+                      ),
+                      label: Text(reminded ? 'Reminder on' : 'Remind me'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        minimumSize: const Size(0, 38),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
+import '../../core/reminders/reminder_provider.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/library/library_search.dart';
@@ -22,6 +23,7 @@ enum _LibraryTab {
   all('All'),
   favorites('Favorites'),
   bookmarks('Bookmarks'),
+  reminders('Reminders'),
   history('History'),
   downloads('Downloads'),
   updates('Updates'),
@@ -280,6 +282,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           statusFilter: _statusFilter,
           collectionFilter: _collectionFilter,
         );
+      case _LibraryTab.reminders:
+        return const _RemindersView();
       case _LibraryTab.history:
         return const _HistoryView();
       case _LibraryTab.downloads:
@@ -837,6 +841,144 @@ class _HistoryView extends ConsumerWidget {
           },
         );
       },
+    );
+  }
+}
+
+
+class _RemindersView extends ConsumerWidget {
+  const _RemindersView();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(remindersProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (state.chapters.isEmpty && state.upcoming.isEmpty) {
+      return const EmptyState(
+        icon: Icons.notifications_none_rounded,
+        title: 'No reminders yet',
+        message:
+            'Tap the bell on any series, or on an upcoming release in Charts, and we will tell you when a new chapter lands.',
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      children: [
+        FilledButton.tonalIcon(
+          onPressed: () async {
+            final messenger = ScaffoldMessenger.of(context);
+            final sent = await ref.read(remindersProvider.notifier).checkNow();
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(SnackBar(
+                content: Text(sent == 0
+                    ? 'No new chapters yet'
+                    : '$sent new update${sent == 1 ? '' : 's'} found'),
+              ));
+          },
+          icon: const Icon(Icons.refresh_rounded),
+          label: const Text('Check for new chapters now'),
+        ),
+        if (state.chapters.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text('Following',
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          for (final r in state.chapters)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: ListTile(
+                contentPadding: const EdgeInsets.all(12),
+                onTap: () => AppRoutes.openManga(
+                  context,
+                  Manga(url: r.url, title: r.title, coverUrl: r.coverUrl),
+                ),
+                leading: SizedBox(
+                  width: 52,
+                  height: 74,
+                  child: MangaCoverImage(
+                    manga: Manga(url: r.url, title: r.title, coverUrl: r.coverUrl),
+                    borderRadius: 12,
+                  ),
+                ),
+                title: Text(r.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    [
+                      if (r.lastChapterTitle != null) 'Latest: ${r.lastChapterTitle}',
+                      if (r.forecast != null) r.forecast!,
+                    ].join('\n'),
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+                isThreeLine: true,
+                trailing: IconButton(
+                  tooltip: 'Turn off',
+                  icon: const Icon(Icons.notifications_off_rounded),
+                  onPressed: () => ref
+                      .read(remindersProvider.notifier)
+                      .removeChapter(r.url),
+                ),
+              ),
+            ),
+        ],
+        if (state.upcoming.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text('Waiting for release',
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          for (final u in state.upcoming)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: ListTile(
+                contentPadding: const EdgeInsets.all(12),
+                leading: SizedBox(
+                  width: 52,
+                  height: 74,
+                  child: MangaCoverImage(
+                    manga: Manga(
+                        url: 'anilist:${u.aniId}',
+                        title: u.title,
+                        coverUrl: u.coverUrl),
+                    borderRadius: 12,
+                  ),
+                ),
+                title: Text(u.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text(
+                  u.releaseLabel == null
+                      ? 'Release date TBA'
+                      : 'Expected ${u.releaseLabel}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Remove',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => ref
+                      .read(remindersProvider.notifier)
+                      .removeUpcoming(u.aniId),
+                ),
+              ),
+            ),
+        ],
+      ],
     );
   }
 }

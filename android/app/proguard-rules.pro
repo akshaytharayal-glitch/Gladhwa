@@ -1,0 +1,3 @@
+-keep class com.dexterous.** { *; }
+-keep class androidx.work.** { *; }
+-keep class dev.fluttercommunity.workmanager.** { *; }

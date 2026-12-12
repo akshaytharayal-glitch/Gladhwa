@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/network/scraper_health.dart';
 import 'core/providers/connectivity_provider.dart';
 import 'core/providers/settings_provider.dart';
+import 'features/charts/charts_providers.dart';
+import 'features/charts/charts_screen.dart';
 import 'features/discover/discover_data_provider.dart';
 import 'features/discover/discover_screen.dart';
 import 'features/home/home_data_provider.dart';
@@ -66,6 +68,9 @@ class _AppShellState extends ConsumerState<AppShell> {
       return const _AdultGate();
     }
 
+    // Any screen can jump to a tab by setting [shellIndexProvider].
+    ref.listen<int>(shellIndexProvider, (previous, next) => _select(next));
+
     // When the connection comes back, refresh the home/discover feeds that
     // may have failed while offline.
     ref.listen(connectivityProvider, (previous, next) {
@@ -94,6 +99,7 @@ class _AppShellState extends ConsumerState<AppShell> {
               physics: const NeverScrollableScrollPhysics(),
               children: const [
                 _KeepAlive(child: HomeScreen()),
+                _KeepAlive(child: ChartsScreen()),
                 _KeepAlive(child: DiscoverScreen()),
                 _KeepAlive(child: SearchScreen()),
                 _KeepAlive(child: LibraryScreen()),
@@ -106,12 +112,18 @@ class _AppShellState extends ConsumerState<AppShell> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         child: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: _select,
+        onDestinationSelected: (i) =>
+            ref.read(shellIndexProvider.notifier).state = i,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home_rounded),
             label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.leaderboard_outlined),
+            selectedIcon: Icon(Icons.leaderboard_rounded),
+            label: 'Charts',
           ),
           NavigationDestination(
             icon: Icon(Icons.explore_outlined),

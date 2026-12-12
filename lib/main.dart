@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_shell.dart';
 import 'core/providers/settings_provider.dart';
+import 'core/reminders/reminder_service.dart';
 import 'core/theme/app_theme.dart';
 
 Future<void> main() async {
@@ -17,6 +18,7 @@ Future<void> main() async {
   } catch (e, st) {
     debugPrint('SharedPreferences init failed: $e\n$st');
   }
+  unawaited(ReminderService.bootstrap());
   runApp(
     ProviderScope(
       overrides: [

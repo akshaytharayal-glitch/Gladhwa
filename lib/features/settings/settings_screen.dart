@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../../core/reminders/reminder_provider.dart';
+import '../../core/reminders/reminder_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
@@ -242,6 +244,36 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Import library'),
             subtitle: const Text('Restore from an exported backup file'),
             onTap: () => _importLibrary(context, ref),
+          ),
+
+          const Divider(height: 24),
+          _Header('Reminders'),
+          ListTile(
+            leading: const Icon(Icons.notifications_active_rounded),
+            title: const Text('Check for new chapters now'),
+            subtitle: const Text(
+                'Gladhwa also checks every few hours for series you set a reminder on'),
+            onTap: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Checking your reminders...')),
+              );
+              final sent =
+                  await ref.read(remindersProvider.notifier).checkNow();
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(
+                  content: Text(sent == 0
+                      ? 'No new chapters yet'
+                      : '$sent new update${sent == 1 ? '' : 's'} found'),
+                ));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.notifications_rounded),
+            title: const Text('Allow notifications'),
+            subtitle: const Text('Needed on Android 13+ to alert you'),
+            onTap: () => ReminderService.requestPermission(),
           ),
 
           const Divider(height: 24),
@@ -662,7 +694,9 @@ class _Header extends StatelessWidget {
 const _homeSectionOptions = [
   (id: 'continueReading', label: 'Continue Reading'),
   (id: 'recommended', label: 'Recommended for You'),
-  (id: 'trending', label: 'Trending Today'),
+  (id: 'trending', label: 'Top 10 Today'),
+  (id: 'anticipated', label: 'Most Anticipated'),
+  (id: 'topRated', label: 'Top Rated'),
   (id: 'hiddenGems', label: 'Hidden Gems'),
   (id: 'popular', label: 'Most Popular'),
   (id: 'dailySuggestions', label: 'Daily Suggestions'),

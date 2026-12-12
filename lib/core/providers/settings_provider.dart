@@ -14,6 +14,8 @@ class AppSettings {
     this.homeSections = const [
       'continueReading',
       'recommended',
+      'anticipated',
+      'topRated',
       'trending',
       'hiddenGems',
       'popular',
@@ -147,6 +149,8 @@ class AppSettings {
         const [
           'continueReading',
           'recommended',
+          'anticipated',
+          'topRated',
           'trending',
           'hiddenGems',
           'popular',
@@ -154,7 +158,7 @@ class AppSettings {
           'latest',
         ];
     if (homeSections.isEmpty) {
-      homeSections = const ['continueReading', 'recommended', 'trending', 'hiddenGems', 'popular', 'dailySuggestions', 'latest'];
+      homeSections = const ['continueReading', 'recommended', 'anticipated', 'topRated', 'trending', 'hiddenGems', 'popular', 'dailySuggestions', 'latest'];
     }
     return AppSettings(
       themeMode: AppThemeMode.fromValue(prefs.getString(StorageKeys.themeMode)),

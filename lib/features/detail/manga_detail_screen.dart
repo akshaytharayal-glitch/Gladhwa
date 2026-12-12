@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
@@ -7,6 +9,9 @@ import '../../core/library/chapter_duplicates.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/providers/extras_provider.dart';
 import '../../core/providers/settings_provider.dart';
+import '../../core/reminders/reminder_provider.dart';
+import '../../core/reminders/reminder_service.dart';
+import '../charts/charts_providers.dart';
 import '../../core/router/app_routes.dart';
 import '../../core/sources/source_registry.dart';
 import '../../core/widgets/loaders.dart';
@@ -56,6 +61,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
         _chapters = result.chapters;
       });
     }
+    // Keep the reminder baseline + next-chapter forecast fresh.
+    unawaited(ref
+        .read(remindersProvider.notifier)
+        .syncSeries(widget.manga.url, result.chapters));
     // Seeing the manga's current chapter list clears any "new chapters" flag.
     if (result.chapters.isNotEmpty) {
       ref.read(libraryUpdatesProvider.notifier).acknowledge(
@@ -106,6 +115,20 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     }
   }
 
+  Future<void> _toggleReminder() async {
+    final notifier = ref.read(remindersProvider.notifier);
+    final on = await notifier.toggleChapter(_manga, _chapters);
+    if (!mounted) return;
+    final forecast = forecastNextChapter(_chapters).message;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(on
+            ? 'Reminder on. $forecast'
+            : 'Reminder off for ${_manga.title}'),
+      ));
+  }
+
   void _openCollections() {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => const CollectionsScreen(),
@@ -118,6 +141,18 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final manga = _manga;
     final library = ref.watch(libraryItemsProvider).value ?? const <LibraryItem>[];
     final item = library.where((l) => l.mangaUrl == manga.url).firstOrNull;
+    final reminded = ref.watch(remindersProvider).hasChapter(manga.url);
+    // AniList gives a crisper poster and a community score that is more
+    // accurate than the source's own rating.
+    final ani = ref.watch(aniMatchProvider(manga.title)).value;
+    final display = (ani?.cover != null)
+        ? manga.copyWith(coverUrl: ani!.cover)
+        : manga;
+    final ratingLabel = ani?.score10 != null
+        ? '${ani!.score10!.toStringAsFixed(1)} AniList'
+        : (manga.rating != null && manga.rating! > 0
+            ? manga.rating!.toStringAsFixed(1)
+            : 'New');
 
     return Scaffold(
       body: CustomScrollView(
@@ -130,6 +165,13 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
               onPressed: () => Navigator.of(context).pop(),
             ),
             actions: [
+              _IconAction(
+                icon: reminded
+                    ? Icons.notifications_active_rounded
+                    : Icons.notifications_none_rounded,
+                color: reminded ? Colors.amberAccent : null,
+                onPressed: _toggleReminder,
+              ),
               _IconAction(
                 icon: item?.bookmark == true
                     ? Icons.bookmark_rounded
@@ -162,9 +204,9 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
               background: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (manga.coverUrl != null)
+                  if (display.coverUrl != null)
                     Image.network(
-                      manga.coverUrl!,
+                      display.coverUrl!,
                       headers: sourceImageHeaders(manga.coverUrl!),
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Container(
@@ -197,7 +239,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                             child: SizedBox(
                               width: 110,
                               height: 158,
-                              child: MangaCoverImage(manga: manga),
+                              child: MangaCoverImage(manga: display),
                             ),
                           ),
                         ),
@@ -241,9 +283,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                 children: [
                                   _MetaPill(
                                     icon: Icons.star_rounded,
-                                    label: manga.rating != null && manga.rating! > 0
-                                        ? manga.rating!.toStringAsFixed(1)
-                                        : 'New',
+                                    label: ratingLabel,
                                   ),
                                   if (manga.status != null)
                                     _MetaPill(
@@ -305,6 +345,11 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                     onCollection: _addToCollection,
                     onDownload: _downloadAll,
                   ),
+                ),
+                _ReminderCard(
+                  manga: manga,
+                  chapters: _chapters,
+                  onToggle: _toggleReminder,
                 ),
                 _NotesCard(mangaUrl: manga.url),
                 if (manga.summary != null && manga.summary!.isNotEmpty) ...[
@@ -1113,6 +1158,81 @@ class _CollectionPickerState extends ConsumerState<_CollectionPicker> {
           ),
         const SizedBox(height: 8),
       ],
+    );
+  }
+}
+
+
+/// Toggle for new-chapter notifications, with a forecast of the next release.
+class _ReminderCard extends ConsumerWidget {
+  const _ReminderCard({
+    required this.manga,
+    required this.chapters,
+    required this.onToggle,
+  });
+
+  final Manga manga;
+  final List<Chapter> chapters;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final on = ref.watch(remindersProvider).hasChapter(manga.url);
+    final forecast =
+        chapters.isEmpty ? null : forecastNextChapter(chapters).message;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: LinearGradient(
+            colors: on
+                ? [scheme.primaryContainer, scheme.tertiaryContainer]
+                : [scheme.surfaceContainerLow, scheme.surfaceContainerLow],
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              on
+                  ? Icons.notifications_active_rounded
+                  : Icons.notifications_none_rounded,
+              size: 28,
+              color: on ? scheme.onPrimaryContainer : scheme.primary,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    on ? 'Chapter reminders are on' : 'Remind me of new chapters',
+                    style: theme.textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    on
+                        ? (forecast ?? 'Loading release history...')
+                        : 'Get a notification when a new chapter drops and see when the next one is likely.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: on
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Switch(value: on, onChanged: (_) => onToggle()),
+          ],
+        ),
+      ),
     );
   }
 }
