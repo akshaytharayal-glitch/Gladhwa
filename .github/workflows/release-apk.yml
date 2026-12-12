@@ -35,7 +35,7 @@ jobs:
         run: |
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses > /dev/null || true
-          "$SDKM" --install "cmake;3.22.1" "ndk;28.2.13676358"
+          "$SDKM" --install "cmake;3.22.1" "ndk;28.2.13676358" "platforms;android-37"
 
       - name: Install dependencies
         run: flutter pub get
